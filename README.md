@@ -8,7 +8,17 @@ Os produtos vêm de [books.toscrape.com](https://books.toscrape.com), um site fe
 |---|---|
 | Leitura de preços no site real | Testada (`node rodar-local.js`) |
 | Regras de alerta, falhas e histórico | Cobertas por testes automatizados |
-| Fluxo no n8n com envio pelo Telegram | Em teste |
+| Fluxo no n8n Cloud com envio pelo Telegram | Testado com a queda simulada; publicado com verificação a cada 6 horas |
+
+## Demonstração
+
+Alerta recebido no Telegram ao rodar o teste com queda simulada:
+
+![Alerta de queda de preço no Telegram](docs/alerta-telegram.png)
+
+Fluxo no editor do n8n:
+
+![Fluxo do monitor no n8n](docs/fluxo-n8n.png)
 
 ## O que faz
 
@@ -17,6 +27,7 @@ Os produtos vêm de [books.toscrape.com](https://books.toscrape.com), um site fe
 - Avisa uma vez quando o preço chega ao valor desejado
 - Avisa quando não consegue ler um preço e quando volta a conseguir, sem repetir o mesmo aviso
 - Guarda as últimas 50 leituras de cada produto
+- Envia as mensagens em HTML, protegendo caracteres especiais
 
 ```mermaid
 flowchart LR

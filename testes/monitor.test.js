@@ -70,3 +70,16 @@ test('historico fica limitado', () => {
   for (let i = 0; i < 60; i++) m.rodar(precos('51.77', '53.74', '50.10'));
   assert.equal(Object.values(m.estado.historico)[0].length, 50);
 });
+
+test('protege caracteres especiais para o Telegram', () => {
+  const estado = {};
+  const produto = { nome: 'Livro <A & B>', url: 'https://exemplo.test/x_1', precoDesejado: 1 };
+  const rodar = (preco) => new Function('$getWorkflowStaticData', '$input', '$', codigo('Analisar precos'))(
+    () => estado,
+    { all: () => [{ json: { data: pagina(preco) } }] },
+    () => ({ all: () => [{ json: produto }] }),
+  ).map((x) => x.json.texto);
+  rodar('20.00');
+  const [aviso] = rodar('10.00');
+  assert.match(aviso, /Livro &lt;A &amp; B&gt; caiu 50%/);
+});

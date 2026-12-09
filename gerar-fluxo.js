@@ -18,7 +18,9 @@ const resultados = $input.all().map((item, i) => ({
   erro: item.json.error,
 }));
 const simular = produtos.some((p) => p.simular);
-return analisar(estado, resultados, Date.now(), simular).map((texto) => ({ json: { texto } }));`;
+// o Telegram le a mensagem como HTML, entao & < > precisam ser protegidos
+const html = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+return analisar(estado, resultados, Date.now(), simular).map((texto) => ({ json: { texto: html(texto) } }));`;
 
 const no = (name, type, typeVersion, position, parameters, extra = {}) =>
   ({ id: name, name, type: `n8n-nodes-base.${type}`, typeVersion, position, parameters, ...extra });
@@ -39,7 +41,7 @@ const fluxo = {
     no('Enviar alerta', 'telegram', 1.2, [960, 100], {
       chatId: '',
       text: '={{ $json.texto }}',
-      additionalFields: { appendAttribution: false, disable_web_page_preview: true },
+      additionalFields: { appendAttribution: false, disable_web_page_preview: true, parse_mode: 'HTML' },
     }),
   ],
   connections: {
