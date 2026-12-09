@@ -1,0 +1,168 @@
+{
+  "name": "Monitor de precos",
+  "nodes": [
+    {
+      "id": "A cada 6 horas",
+      "name": "A cada 6 horas",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "Testar com queda simulada",
+      "name": "Testar com queda simulada",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "Produtos",
+      "name": "Produtos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Regras do monitor. Este arquivo e copiado para dentro do fluxo do n8n\n// pelo gerar-fluxo.js. Os produtos vem de books.toscrape.com, um site feito\n// para praticar coleta de dados.\nconst CONFIG = {\n  quedaMinimaPct: 5, // avisa quando o preco cai pelo menos isso\n  historicoMaximo: 50, // registros guardados por produto\n  produtos: [\n    { nome: 'A Light in the Attic', url: 'https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html', precoDesejado: 45 },\n    { nome: 'Tipping the Velvet', url: 'https://books.toscrape.com/catalogue/tipping-the-velvet_999/index.html', precoDesejado: 50 },\n    { nome: 'Soumission', url: 'https://books.toscrape.com/catalogue/soumission_998/index.html', precoDesejado: 40 },\n  ],\n};\n\nconst moeda = (v) => '£' + v.toFixed(2);\n\nfunction extrairPreco(html) {\n  const m = String(html || '').match(/<p class=\"price_color\">\\s*[^\\d<]*([\\d.,]+)\\s*<\\/p>/);\n  if (!m) return null;\n  const preco = Number(m[1].replace(',', '.'));\n  return Number.isFinite(preco) && preco > 0 ? preco : null;\n}\n\n// resultados: [{ produto, html, erro }]. Devolve os textos de aviso.\n// simular: finge que o primeiro produto custava 20% a mais, sem gravar nada.\nfunction analisar(estado, resultados, agora, simular = false) {\n  estado.historico = estado.historico || {};\n  estado.falhas = estado.falhas || {};\n  const avisos = [];\n\n  resultados.forEach(({ produto, html, erro }, i) => {\n    const { nome, url, precoDesejado } = produto;\n    const preco = erro ? null : extrairPreco(html);\n\n    if (preco === null) {\n      // avisa so na primeira falha seguida, para nao repetir a cada execucao\n      if (!simular && !estado.falhas[url]) avisos.push(`⚠️ Não consegui ler o preço de ${nome}. Vou tentar de novo na próxima verificação.`);\n      if (!simular) estado.falhas[url] = (estado.falhas[url] || 0) + 1;\n      return;\n    }\n    if (!simular && estado.falhas[url]) {\n      avisos.push(`✅ ${nome} voltou a responder: ${moeda(preco)}.`);\n      delete estado.falhas[url];\n    }\n\n    const lista = estado.historico[url] || [];\n    let anterior = lista.length ? lista[lista.length - 1].preco : null;\n    if (simular && i === 0) anterior = Math.round(preco * 120) / 100;\n\n    if (anterior !== null && preco < anterior) {\n      const pct = ((anterior - preco) / anterior) * 100;\n      if (pct >= CONFIG.quedaMinimaPct) {\n        avisos.push(`📉 ${nome} caiu ${pct.toFixed(0)}%: de ${moeda(anterior)} para ${moeda(preco)}.\\n${url}`);\n      }\n    }\n    const jaEstavaAbaixo = anterior !== null && anterior <= precoDesejado;\n    if (preco <= precoDesejado && !jaEstavaAbaixo) {\n      avisos.push(`🎯 ${nome} chegou ao preço desejado: ${moeda(preco)} (meta ${moeda(precoDesejado)}).\\n${url}`);\n    }\n\n    if (!simular) {\n      lista.push({ em: agora, preco });\n      estado.historico[url] = lista.slice(-CONFIG.historicoMaximo);\n    }\n  });\n\n  if (simular && avisos.length) avisos.unshift('🧪 Teste com queda simulada (nenhum dado foi gravado)');\n  return avisos;\n}\n\nconst simular = $('Testar com queda simulada').isExecuted;\nreturn CONFIG.produtos.map((produto) => ({ json: { ...produto, simular } }));"
+      }
+    },
+    {
+      "id": "Baixar pagina",
+      "name": "Baixar pagina",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        100
+      ],
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "Analisar precos",
+      "name": "Analisar precos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Regras do monitor. Este arquivo e copiado para dentro do fluxo do n8n\n// pelo gerar-fluxo.js. Os produtos vem de books.toscrape.com, um site feito\n// para praticar coleta de dados.\nconst CONFIG = {\n  quedaMinimaPct: 5, // avisa quando o preco cai pelo menos isso\n  historicoMaximo: 50, // registros guardados por produto\n  produtos: [\n    { nome: 'A Light in the Attic', url: 'https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html', precoDesejado: 45 },\n    { nome: 'Tipping the Velvet', url: 'https://books.toscrape.com/catalogue/tipping-the-velvet_999/index.html', precoDesejado: 50 },\n    { nome: 'Soumission', url: 'https://books.toscrape.com/catalogue/soumission_998/index.html', precoDesejado: 40 },\n  ],\n};\n\nconst moeda = (v) => '£' + v.toFixed(2);\n\nfunction extrairPreco(html) {\n  const m = String(html || '').match(/<p class=\"price_color\">\\s*[^\\d<]*([\\d.,]+)\\s*<\\/p>/);\n  if (!m) return null;\n  const preco = Number(m[1].replace(',', '.'));\n  return Number.isFinite(preco) && preco > 0 ? preco : null;\n}\n\n// resultados: [{ produto, html, erro }]. Devolve os textos de aviso.\n// simular: finge que o primeiro produto custava 20% a mais, sem gravar nada.\nfunction analisar(estado, resultados, agora, simular = false) {\n  estado.historico = estado.historico || {};\n  estado.falhas = estado.falhas || {};\n  const avisos = [];\n\n  resultados.forEach(({ produto, html, erro }, i) => {\n    const { nome, url, precoDesejado } = produto;\n    const preco = erro ? null : extrairPreco(html);\n\n    if (preco === null) {\n      // avisa so na primeira falha seguida, para nao repetir a cada execucao\n      if (!simular && !estado.falhas[url]) avisos.push(`⚠️ Não consegui ler o preço de ${nome}. Vou tentar de novo na próxima verificação.`);\n      if (!simular) estado.falhas[url] = (estado.falhas[url] || 0) + 1;\n      return;\n    }\n    if (!simular && estado.falhas[url]) {\n      avisos.push(`✅ ${nome} voltou a responder: ${moeda(preco)}.`);\n      delete estado.falhas[url];\n    }\n\n    const lista = estado.historico[url] || [];\n    let anterior = lista.length ? lista[lista.length - 1].preco : null;\n    if (simular && i === 0) anterior = Math.round(preco * 120) / 100;\n\n    if (anterior !== null && preco < anterior) {\n      const pct = ((anterior - preco) / anterior) * 100;\n      if (pct >= CONFIG.quedaMinimaPct) {\n        avisos.push(`📉 ${nome} caiu ${pct.toFixed(0)}%: de ${moeda(anterior)} para ${moeda(preco)}.\\n${url}`);\n      }\n    }\n    const jaEstavaAbaixo = anterior !== null && anterior <= precoDesejado;\n    if (preco <= precoDesejado && !jaEstavaAbaixo) {\n      avisos.push(`🎯 ${nome} chegou ao preço desejado: ${moeda(preco)} (meta ${moeda(precoDesejado)}).\\n${url}`);\n    }\n\n    if (!simular) {\n      lista.push({ em: agora, preco });\n      estado.historico[url] = lista.slice(-CONFIG.historicoMaximo);\n    }\n  });\n\n  if (simular && avisos.length) avisos.unshift('🧪 Teste com queda simulada (nenhum dado foi gravado)');\n  return avisos;\n}\n\nconst estado = $getWorkflowStaticData('global');\nconst produtos = $('Produtos').all().map((i) => i.json);\nconst resultados = $input.all().map((item, i) => ({\n  produto: produtos[i],\n  html: item.json.data,\n  erro: item.json.error,\n}));\nconst simular = produtos.some((p) => p.simular);\nreturn analisar(estado, resultados, Date.now(), simular).map((texto) => ({ json: { texto } }));"
+      }
+    },
+    {
+      "id": "Enviar alerta",
+      "name": "Enviar alerta",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        100
+      ],
+      "parameters": {
+        "chatId": "",
+        "text": "={{ $json.texto }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "A cada 6 horas": {
+      "main": [
+        [
+          {
+            "node": "Produtos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Testar com queda simulada": {
+      "main": [
+        [
+          {
+            "node": "Produtos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Produtos": {
+      "main": [
+        [
+          {
+            "node": "Baixar pagina",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baixar pagina": {
+      "main": [
+        [
+          {
+            "node": "Analisar precos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analisar precos": {
+      "main": [
+        [
+          {
+            "node": "Enviar alerta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "active": false
+}
