@@ -15,7 +15,7 @@ As cotações vêm de APIs públicas e gratuitas, sem cadastro:
 | Leitura das três APIs | Testada com cotações reais (`node rodar-local.js`) |
 | Regras de alerta, alvos, falhas, resumo e histórico | Cobertas por 10 testes automatizados |
 | Painel ao vivo no navegador | Testado com dados reais |
-| Fluxo no n8n Cloud com envio pelo Telegram | Ainda não testado nesta versão |
+| Fluxo no n8n Cloud com envio pelo Telegram | Testado: alerta simulado entregue no Telegram com a cotação real do Bitcoin |
 
 ## O que faz
 
@@ -58,6 +58,10 @@ O painel é para acompanhar na tela; os avisos no Telegram continuam com o n8n, 
 Abra `demo/index.html`, mude uma cotação e clique em **Verificar agora**. Usa as mesmas regras de `src/monitor.js`, sem n8n, Telegram ou acesso à internet.
 
 ![Simulação: alta, alvo, falha, recuperação e resumo](docs/demo.png)
+
+## Fluxo no n8n
+
+![Fluxo no n8n Cloud depois do teste com variação simulada](docs/n8n-fluxo.png)
 
 ## Como rodar
 
