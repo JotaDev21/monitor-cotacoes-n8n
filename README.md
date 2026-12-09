@@ -12,6 +12,16 @@ Os produtos vêm de [books.toscrape.com](https://books.toscrape.com), um site fe
 
 ## Demonstração
 
+### Simulação no navegador
+
+Abra `demo/index.html`, mude um preço e clique em **Verificar agora**. Usa as mesmas regras de `src/monitor.js`, sem n8n, Telegram ou acesso à internet.
+
+![Simulação: quedas de preço, preço desejado, falha e recuperação](docs/demo.gif)
+
+[Ver em vídeo (MP4)](docs/demo.mp4)
+
+### Fluxo real
+
 Alerta recebido no Telegram ao rodar o teste com queda simulada:
 
 ![Alerta de queda de preço no Telegram](docs/alerta-telegram.png)
