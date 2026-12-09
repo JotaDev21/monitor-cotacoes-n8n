@@ -1,26 +1,26 @@
-// Baixa as paginas de verdade e roda a analise, sem n8n nem Telegram.
-// Uso: node rodar-local.js            (leitura normal)
-//      node rodar-local.js --simular  (finge uma queda no primeiro produto)
+// Busca as cotacoes de verdade e roda a analise, sem n8n nem Telegram.
+// Uso: node rodar-local.js            (resumo com as cotacoes atuais)
+//      node rodar-local.js --simular  (finge uma alta de 5% no primeiro ativo)
 const fs = require('fs');
 const path = require('path');
 
 const codigo = fs.readFileSync(path.join(__dirname, 'src', 'monitor.js'), 'utf8');
-const { CONFIG, analisar } = new Function(`${codigo}; return { CONFIG, analisar };`)();
+const { montarRequisicoes, analisar } = new Function(`${codigo}; return { montarRequisicoes, analisar };`)();
 
 (async () => {
-  const resultados = [];
-  for (const produto of CONFIG.produtos) {
+  const respostas = [];
+  for (const { fonte, url } of montarRequisicoes()) {
     try {
-      const r = await fetch(produto.url, { signal: AbortSignal.timeout(20000) });
+      const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
       if (!r.ok) throw new Error('HTTP ' + r.status);
-      resultados.push({ produto, html: await r.text() });
+      respostas.push({ fonte, texto: await r.text() });
     } catch (e) {
-      resultados.push({ produto, erro: e.message });
+      respostas.push({ fonte, erro: e.message });
+      console.log(`Falha em ${fonte}: ${e.message}`);
     }
   }
-  const estado = {};
   const simular = process.argv.includes('--simular');
-  const avisos = analisar(estado, resultados, Date.now(), simular);
-  for (const [url, lista] of Object.entries(estado.historico || {})) console.log(lista[0].preco, url);
-  console.log(avisos.length ? '\n' + avisos.join('\n\n') : '\nNenhum aviso nesta leitura.');
+  const estado = {};
+  const avisos = analisar(estado, respostas, Date.now(), simular ? { simular } : { resumo: true });
+  console.log(avisos.length ? avisos.join('\n\n') : 'Nenhum aviso nesta leitura.');
 })();

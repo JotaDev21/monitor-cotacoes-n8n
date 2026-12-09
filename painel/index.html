@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cotações ao vivo · Monitor de cotações</title>
+<style>
+  :root {
+    --fundo: #0b0e13; --card: #12171f; --linha: #1e2530; --texto: #e8edf3; --apagado: #8591a1;
+    --alta: #2fbf71; --baixa: #f0555a; --azul: #2aabee;
+    --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fundo); color: var(--texto); font: 15px/1.45 system-ui, "Segoe UI", sans-serif; }
+  .topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 22px 28px; border-bottom: 1px solid var(--linha); }
+  h1 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
+  .sub { color: var(--apagado); font-size: 13px; margin-top: 2px; }
+  .status { display: flex; align-items: center; gap: 18px; font-size: 13px; color: var(--apagado); }
+  .relogio { font: 600 22px var(--mono); color: var(--texto); font-variant-numeric: tabular-nums; }
+  .ponto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--apagado); margin-right: 6px; vertical-align: 1px; }
+  .ponto.on { background: var(--alta); box-shadow: 0 0 0 0 rgba(47,191,113,.6); animation: pulso 2s infinite; }
+  .ponto.off { background: var(--baixa); }
+  @keyframes pulso { 70% { box-shadow: 0 0 0 7px rgba(47,191,113,0); } 100% { box-shadow: 0 0 0 0 rgba(47,191,113,0); } }
+  main { display: grid; grid-template-columns: 1fr 320px; gap: 24px; padding: 24px 28px; max-width: 1400px; margin: auto; }
+  .grupo + .grupo { margin-top: 26px; }
+  .grupo h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--apagado); font-weight: 600; }
+  .grupo h2 small { text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--linha); border-radius: 12px; padding: 14px 16px 12px; position: relative; overflow: hidden; }
+  .card .cab { display: flex; justify-content: space-between; align-items: baseline; }
+  .nome { font-weight: 600; }
+  .cod { font: 12px var(--mono); color: var(--apagado); }
+  .preco { font: 600 27px/1.15 var(--mono); font-variant-numeric: tabular-nums; margin-top: 8px; letter-spacing: -0.02em; transition: color .6s; }
+  .preco.sobe { color: var(--alta); transition: none; }
+  .preco.desce { color: var(--baixa); transition: none; }
+  .linha2 { display: flex; justify-content: space-between; font-size: 13px; margin-top: 2px; }
+  .var { font: 600 13px var(--mono); }
+  .var.pos { color: var(--alta); } .var.neg { color: var(--baixa); }
+  .idade { color: var(--apagado); font-size: 12px; }
+  canvas { display: block; width: 100%; height: 44px; margin-top: 10px; }
+  .alvo { margin-top: 8px; font-size: 12px; color: var(--apagado); display: flex; flex-direction: column; gap: 2px; }
+  .alvo:empty { display: none; }
+  .alvo b { color: var(--texto); font-weight: 500; }
+  .alvo.batido b { color: var(--azul); }
+  aside { background: var(--card); border: 1px solid var(--linha); border-radius: 12px; display: flex; flex-direction: column; max-height: calc(100vh - 140px); position: sticky; top: 24px; }
+  aside h2 { margin: 0; padding: 14px 16px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--apagado); border-bottom: 1px solid var(--linha); }
+  #feed { overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .msg { background: #1a2230; border-radius: 10px; padding: 9px 12px; font-size: 13px; white-space: pre-wrap; }
+  .msg time { display: block; color: var(--apagado); font: 11px var(--mono); margin-top: 4px; }
+  .vazio { color: var(--apagado); font-size: 13px; text-align: center; padding: 30px 10px; }
+  footer { color: var(--apagado); font-size: 12px; padding: 0 28px 28px; max-width: 1400px; margin: auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } aside { position: static; max-height: 360px; } }
+  @media (prefers-reduced-motion: reduce) { .ponto.on { animation: none; } .preco { transition: none; } }
+</style>
+</head>
+<body>
+<header class="topo">
+  <div>
+    <h1>Cotações ao vivo</h1>
+    <div class="sub">Cripto em tempo real · moedas a cada 30 s · ações da B3 com atraso de ~15 min</div>
+  </div>
+  <div class="status">
+    <span id="conexao"><span class="ponto"></span>conectando…</span>
+    <span class="relogio" id="relogio">--:--:--</span>
+  </div>
+</header>
+<main>
+  <div id="grupos"></div>
+  <aside>
+    <h2>Alertas desta sessão</h2>
+    <div id="feed"><p class="vazio" id="vazio">Quando um ativo cruzar um alvo ou se mover <span id="limite"></span>% ou mais, o aviso aparece aqui, igual chega no Telegram.</p></div>
+  </aside>
+</main>
+<footer>Fontes: Binance (cripto, ao vivo), AwesomeAPI (moedas), brapi.dev (ações). Projeto demonstrativo; não é recomendação de investimento.</footer>
+
+<script src="../src/monitor.js"></script>
+<script>
+  // pares da Binance para as criptos do CONFIG; uma cripto fora daqui vai pelo CoinGecko a cada 30 s
+  const BINANCE = { bitcoin: 'BTCBRL', ethereum: 'ETHBRL', solana: 'SOLBRL', cardano: 'ADABRL', 'binancecoin': 'BNBBRL' };
+  const GRUPOS = [
+    { tipo: 'cripto', titulo: 'Criptomoedas', nota: 'ao vivo · gráfico de 24 h' },
+    { tipo: 'moeda', titulo: 'Moedas', nota: 'a cada 30 s · gráfico das últimas 120 cotações' },
+    { tipo: 'acao', titulo: 'Ações B3', nota: 'atraso de ~15 min, a cada 60 s · gráfico de 5 dias' },
+  ];
+  const ativos = CONFIG.ativos.map((a) => ({ ...a, preco: null, dia: null, em: 0, serie: [], el: null, alvoBatido: {} }));
+  document.getElementById('limite').textContent = CONFIG.variacaoMinimaPct;
+  const pctTxt = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
+
+  // ---------- montagem dos cards ----------
+  const grupos = document.getElementById('grupos');
+  for (const g of GRUPOS) {
+    const lista = ativos.filter((a) => a.tipo === g.tipo);
+    if (!lista.length) continue;
+    const sec = document.createElement('section');
+    sec.className = 'grupo';
+    sec.innerHTML = `<h2></h2><div class="cards"></div>`;
+    sec.querySelector('h2').append(g.titulo, Object.assign(document.createElement('small'), { textContent: g.nota }));
+    for (const a of lista) {
+      const c = document.createElement('div');
+      c.className = 'card';
+      c.innerHTML = `<div class="cab"><span class="nome"></span><span class="cod"></span></div>
+        <div class="preco">—</div>
+        <div class="linha2"><span class="var"></span><span class="idade"></span></div>
+        <canvas></canvas><div class="alvo"></div>`;
+      c.querySelector('.nome').textContent = a.nome;
+      c.querySelector('.cod').textContent = a.tipo === 'cripto' ? (BINANCE[a.codigo] || a.codigo) : a.codigo;
+      a.el = {
+        preco: c.querySelector('.preco'), var: c.querySelector('.var'), idade: c.querySelector('.idade'),
+        canvas: c.querySelector('canvas'), alvo: c.querySelector('.alvo'),
+      };
+      sec.querySelector('.cards').appendChild(c);
+    }
+    grupos.appendChild(sec);
+  }
+
+  // ---------- desenho ----------
+  function desenhar(a) {
+    const cv = a.el.canvas, dpr = window.devicePixelRatio || 1;
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const s = a.serie;
+    if (s.length < 2) return;
+    const min = Math.min(...s), max = Math.max(...s), faixa = max - min || 1;
+    const cor = s[s.length - 1] >= s[0] ? '#2fbf71' : '#f0555a';
+    const x = (i) => (i / (s.length - 1)) * w, y = (v) => h - 3 - ((v - min) / faixa) * (h - 6);
+    ctx.beginPath();
+    s.forEach((v, i) => (i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v))));
+    ctx.strokeStyle = cor; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, cor + '33'); grad.addColorStop(1, cor + '00');
+    ctx.fillStyle = grad; ctx.fill();
+  }
+
+  function alvoTexto(a) {
+    const partes = [];
+    for (const [lado, valor] of [['acima', a.acima], ['abaixo', a.abaixo]]) {
+      if (valor === undefined || a.preco === null) continue;
+      const falta = ((valor - a.preco) / a.preco) * 100;
+      const batido = lado === 'acima' ? a.preco >= valor : a.preco <= valor;
+      partes.push({ lado, valor, falta, batido });
+    }
+    a.el.alvo.replaceChildren();
+    a.el.alvo.classList.toggle('batido', partes.some((p) => p.batido));
+    for (const p of partes) {
+      const span = document.createElement('span');
+      const b = document.createElement('b');
+      b.textContent = reais(p.valor, a);
+      span.append(`Alvo ${p.lado} de `, b, p.batido ? ' · atingido' : ` · faltam ${pctTxt(Math.abs(p.falta)).replace('+', '')}`);
+      a.el.alvo.appendChild(span);
+    }
+  }
+
+  // ---------- alertas na tela (mesma ideia do Telegram) ----------
+  function avisar(texto) {
+    document.getElementById('vazio')?.remove();
+    const m = document.createElement('div');
+    m.className = 'msg';
+    m.textContent = texto;
+    const t = document.createElement('time');
+    t.textContent = new Date().toLocaleTimeString('pt-BR');
+    m.appendChild(t);
+    document.getElementById('feed').prepend(m);
+  }
+
+  function conferirAlertas(a, anterior) {
+    if (a.base === undefined) a.base = a.preco; // referencia: preco ao abrir o painel ou no ultimo aviso
+    const variacao = ((a.preco - a.base) / a.base) * 100;
+    if (Math.abs(variacao) >= CONFIG.variacaoMinimaPct) {
+      const [icone, verbo] = variacao > 0 ? ['📈', 'subiu'] : ['📉', 'caiu'];
+      avisar(`${icone} ${a.nome} ${verbo} ${pctTxt(Math.abs(variacao)).replace('+', '')}: de ${reais(a.base, a)} para ${reais(a.preco, a)}.`);
+      a.base = a.preco;
+    }
+    if (anterior === null) return;
+    if (a.acima !== undefined && anterior < a.acima && a.preco >= a.acima) avisar(`🎯 ${a.nome} passou de ${reais(a.acima, a)}: agora ${reais(a.preco, a)}.`);
+    if (a.abaixo !== undefined && anterior > a.abaixo && a.preco <= a.abaixo) avisar(`🎯 ${a.nome} ficou abaixo de ${reais(a.abaixo, a)}: agora ${reais(a.preco, a)}.`);
+  }
+
+  // ---------- atualizar um ativo ----------
+  function atualizar(a, preco, dia, opcoes = {}) {
+    if (!Number.isFinite(preco) || preco <= 0) return;
+    const anterior = a.preco;
+    a.preco = preco;
+    if (Number.isFinite(dia)) a.dia = dia;
+    a.em = Date.now();
+    if (opcoes.novoPonto || !a.serie.length) a.serie.push(preco); else a.serie[a.serie.length - 1] = preco;
+    if (a.serie.length > 300) a.serie.shift();
+
+    const el = a.el;
+    el.preco.textContent = reais(preco, a);
+    if (anterior !== null && preco !== anterior) {
+      el.preco.classList.remove('sobe', 'desce');
+      void el.preco.offsetWidth; // reinicia a transicao
+      el.preco.classList.add(preco > anterior ? 'sobe' : 'desce');
+      setTimeout(() => el.preco.classList.remove('sobe', 'desce'), 120);
+    }
+    if (a.dia !== null) {
+      el.var.textContent = pctTxt(a.dia) + ' em 24h';
+      el.var.className = 'var ' + (a.dia >= 0 ? 'pos' : 'neg');
+    }
+    alvoTexto(a);
+    desenhar(a);
+    conferirAlertas(a, anterior);
+  }
+
+  // ---------- cripto: Binance ao vivo ----------
+  const criptos = ativos.filter((a) => a.tipo === 'cripto');
+  const viaBinance = criptos.filter((a) => BINANCE[a.codigo]);
+  const viaGecko = criptos.filter((a) => !BINANCE[a.codigo]);
+  const porPar = Object.fromEntries(viaBinance.map((a) => [BINANCE[a.codigo], a]));
+
+  async function historicoBinance() {
+    await Promise.all(viaBinance.map(async (a) => {
+      try {
+        const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=${BINANCE[a.codigo]}&interval=5m&limit=288`);
+        const velas = await r.json();
+        a.serie = velas.map((v) => Number(v[4]));
+        desenhar(a);
+      } catch (e) { /* sem historico, o grafico comeca a partir de agora */ }
+    }));
+  }
+
+  let ws, tentativas = 0, ultimoMinuto = {};
+  function conectar() {
+    if (!viaBinance.length) return;
+    const streams = viaBinance.map((a) => BINANCE[a.codigo].toLowerCase() + '@ticker').join('/');
+    ws = new WebSocket(`wss://stream.binance.com:9443/stream?streams=${streams}`);
+    ws.onopen = () => { tentativas = 0; status('on', 'ao vivo'); };
+    ws.onmessage = (ev) => {
+      const d = JSON.parse(ev.data).data;
+      const a = porPar[d.s];
+      if (!a) return;
+      // um ponto novo no grafico a cada 5 minutos; no meio, so move a ponta
+      const bloco = Math.floor(Date.now() / 300000);
+      const novo = ultimoMinuto[d.s] !== undefined && ultimoMinuto[d.s] !== bloco;
+      ultimoMinuto[d.s] = bloco;
+      atualizar(a, Number(d.c), Number(d.P), { novoPonto: novo });
+    };
+    ws.onclose = () => {
+      status('off', 'reconectando…');
+      setTimeout(conectar, Math.min(30000, 1000 * 2 ** tentativas++));
+    };
+  }
+
+  function status(tipo, texto) {
+    const s = document.getElementById('conexao');
+    s.replaceChildren(Object.assign(document.createElement('span'), { className: 'ponto ' + tipo }), texto);
+  }
+
+  // ---------- consultas periodicas (moedas, acoes e criptos fora da Binance) ----------
+  async function lerFonte(tipo, lista) {
+    if (!lista.length) return;
+    try {
+      const r = await fetch(FONTES[tipo].url(lista.map((a) => a.codigo), CONFIG.brapiToken), { cache: 'no-store' });
+      const j = await r.json();
+      for (const a of lista) {
+        const l = FONTES[tipo].ler(j, a.codigo);
+        if (l) atualizar(a, Number(l.preco), Number(l.dia), { novoPonto: true });
+      }
+    } catch (e) { /* tenta de novo no proximo ciclo */ }
+  }
+
+  async function historicoMoedas() {
+    await Promise.all(ativos.filter((a) => a.tipo === 'moeda').map(async (a) => {
+      try {
+        const r = await fetch(`https://economia.awesomeapi.com.br/json/${a.codigo}/120`);
+        const lista = await r.json();
+        a.serie = lista.map((x) => Number(x.bid)).reverse();
+        desenhar(a);
+      } catch (e) { /* sem historico */ }
+    }));
+  }
+
+  // um pedido so para as acoes: a brapi sem token recusa pedidos seguidos
+  async function historicoAcoes() {
+    const lista = ativos.filter((a) => a.tipo === 'acao');
+    if (!lista.length) return;
+    try {
+      const token = CONFIG.brapiToken ? '&token=' + CONFIG.brapiToken : '';
+      const r = await fetch(`https://brapi.dev/api/quote/${lista.map((a) => a.codigo).join(',')}?range=5d&interval=1h${token}`);
+      const j = await r.json();
+      for (const a of lista) {
+        const x = (j.results || []).find((y) => y.symbol === a.codigo);
+        if (!x) continue;
+        a.serie = (x.historicalDataPrice || []).map((v) => v.close).filter(Number.isFinite);
+        atualizar(a, x.regularMarketPrice, x.regularMarketChangePercent);
+      }
+    } catch (e) { /* sem historico; a consulta de 60 s preenche o preco */ }
+  }
+
+  const moedas = ativos.filter((a) => a.tipo === 'moeda');
+  const acoes = ativos.filter((a) => a.tipo === 'acao');
+
+  // ---------- relogio e idade de cada cotacao, a cada segundo ----------
+  function porSegundo() {
+    document.getElementById('relogio').textContent = new Date().toLocaleTimeString('pt-BR');
+    for (const a of ativos) {
+      if (!a.em) continue;
+      const s = Math.round((Date.now() - a.em) / 1000);
+      a.el.idade.textContent = s < 2 ? 'agora' : s < 60 ? `há ${s} s` : `há ${Math.floor(s / 60)} min`;
+    }
+  }
+
+  (async () => {
+    porSegundo();
+    setInterval(porSegundo, 1000);
+    await Promise.all([historicoBinance(), historicoMoedas(), historicoAcoes()]);
+    conectar();
+    lerFonte('moeda', moedas); setInterval(() => lerFonte('moeda', moedas), 30000);
+    setInterval(() => lerFonte('acao', acoes), 60000);
+    lerFonte('cripto', viaGecko); setInterval(() => lerFonte('cripto', viaGecko), 30000);
+    if (!viaBinance.length) status('on', 'atualizando');
+  })();
+  addEventListener('resize', () => ativos.forEach(desenhar));
+</script>
+</body>
+</html>
