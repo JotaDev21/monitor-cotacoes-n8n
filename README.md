@@ -18,7 +18,7 @@ Abra `demo/index.html`, mude um preço e clique em **Verificar agora**. Usa as m
 
 ![Simulação: quedas de preço, preço desejado, falha e recuperação](docs/demo.gif)
 
-[Ver em vídeo (MP4)](docs/demo.mp4)
+[Ver em vídeo (MP4)](docs/demo.mp4) · [Vídeo de apresentação, 27s (MP4)](docs/video-apresentacao.mp4)
 
 ### Fluxo real
 
